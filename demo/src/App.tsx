@@ -26,6 +26,10 @@ const DEFAULT_CONFIG: ChunkerConfig = {
   detectSeverity: true,
 };
 
+/** The demo opens on Compare with ED Triage, where the generic splitter visibly breaks vitals */
+const DEFAULT_VIEW: DemoView = 'compare';
+const DEFAULT_COMPARE_PRESET: PresetKey = 'triage';
+/** Other views open on the Complex Note, which has a recorded Azure result for the Analyzer */
 const DEFAULT_PRESET: PresetKey = 'complex';
 
 /**
@@ -36,8 +40,9 @@ const COMPARE_DEFAULT_TOKENS = 128;
 
 /** Optional deep link, e.g. `?view=compare&preset=triage&tokens=128` */
 const URL_STATE = readUrlState(window.location.search);
-const INITIAL_PRESET: PresetKey = URL_STATE.preset ?? DEFAULT_PRESET;
-const INITIAL_VIEW: DemoView = URL_STATE.view ?? 'chunks';
+const INITIAL_VIEW: DemoView = URL_STATE.view ?? DEFAULT_VIEW;
+const INITIAL_PRESET: PresetKey =
+  URL_STATE.preset ?? (INITIAL_VIEW === 'compare' ? DEFAULT_COMPARE_PRESET : DEFAULT_PRESET);
 const INITIAL_MAX_TOKENS =
   URL_STATE.maxTokens ?? (INITIAL_VIEW === 'compare' ? COMPARE_DEFAULT_TOKENS : DEFAULT_CONFIG.maxTokens);
 
