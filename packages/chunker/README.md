@@ -2,6 +2,8 @@
 
 **[Live demo →](https://meddevkit.github.io/meddevkit/)** Paste a clinical note and compare MedDevKit's chunks with a generic chunker side by side.
 
+To open a specific scenario, add query parameters: [`?view=compare&preset=triage&tokens=128`](https://meddevkit.github.io/meddevkit/?view=compare&preset=triage&tokens=128) opens the ED Triage note in the Compare view at 128 tokens. `view` is `chunks`, `compare` or `analyzer`; `preset` is `complex`, `phi`, `simple`, `vitals`, `negations`, `meds` or `triage`; `tokens` is 128 to 2048 in steps of 64.
+
 MedDevKit is an open-source medical NLP toolkit that provides PHI-aware text chunking for RAG applications, with local, pattern-based detection of vital signs, clinical sections, negations, and potential protected health information (PHI) in clinical notes. The chunker makes no network calls and takes under 2 ms to chunk a 4K-character synthetic note on an Apple M4 Max laptop (median about 1.3 ms; reproduce with `pnpm --filter @meddevkit/chunker bench`). When it splits text, it avoids cutting inside vital signs and medication mentions and prefers clinical section boundaries.
 
 ## Why MedDevKit?

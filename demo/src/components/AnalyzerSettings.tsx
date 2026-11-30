@@ -2,7 +2,7 @@ import type { NegationPolicy } from '@meddevkit/chunker';
 import type { AnalyzerProvider, AnalyzerSettings as Settings, DemoPhiPolicy } from '../hooks/useAnalyzer';
 import SegmentedControl from './SegmentedControl';
 
-export type RecordingNotice = 'none' | 'no-match' | 'no-recordings' | 'no-preset-recording';
+export type RecordingNotice = 'none' | 'no-match' | 'no-recordings' | 'no-preset-recording' | 'auto-local';
 
 interface AnalyzerSettingsProps {
   settings: Settings;
@@ -66,7 +66,14 @@ export default function AnalyzerSettings({
         ))}
       </fieldset>
 
-      {settings.provider === 'recorded' && recordingNotice !== 'none' && (
+      {recordingNotice === 'auto-local' && (
+        <p className="text-[11px] leading-snug text-slate-600 bg-slate-50 border border-slate-200 rounded-md px-2 py-1.5">
+          This sample has no recorded Azure result, so it runs locally. Pick another sample to see
+          the recorded Azure result, or use Live with your own key.
+        </p>
+      )}
+
+      {settings.provider === 'recorded' && recordingNotice !== 'none' && recordingNotice !== 'auto-local' && (
         <p className="text-[11px] leading-snug text-amber-800 bg-amber-50 border border-amber-200 rounded-md px-2 py-1.5">
           {recordingNotice === 'no-recordings' ? (
             <>
