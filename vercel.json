@@ -3,10 +3,5 @@
   "framework": "vite",
   "installCommand": "pnpm install --frozen-lockfile",
   "buildCommand": "pnpm --filter \"@meddevkit/demo...\" build",
-  "outputDirectory": "demo/dist",
-  "git": {
-    "deploymentEnabled": {
-      "main": false
-    }
-  }
+  "outputDirectory": "demo/dist"
 }
