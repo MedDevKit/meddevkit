@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import Header from './components/Header';
 import InputPanel, { type DemoView } from './components/InputPanel';
 import AnalyzerSettingsPanel, { type RecordingNotice } from './components/AnalyzerSettings';
@@ -14,6 +14,7 @@ import { useAnalyzer, type AnalyzerSettings } from './hooks/useAnalyzer';
 import { PRESETS, type PresetKey } from './data/sample-notes';
 import { AZURE_RECORDINGS } from './data/recordings';
 import { hasRecordingFor } from './utils/replayAdapter';
+import { readUrlState } from './utils/urlState';
 
 const DEFAULT_CONFIG: ChunkerConfig = {
   maxTokens: 512,
@@ -27,8 +28,24 @@ const DEFAULT_CONFIG: ChunkerConfig = {
 
 const DEFAULT_PRESET: PresetKey = 'complex';
 
+/**
+ * Max tokens the Compare view switches to the first time it opens, unless the
+ * visitor already chose a size. Generic splitters rarely break anything at 512.
+ */
+const COMPARE_DEFAULT_TOKENS = 128;
+
+/** Optional deep link, e.g. `?view=compare&preset=triage&tokens=128` */
+const URL_STATE = readUrlState(window.location.search);
+const INITIAL_PRESET: PresetKey = URL_STATE.preset ?? DEFAULT_PRESET;
+const INITIAL_VIEW: DemoView = URL_STATE.view ?? 'chunks';
+const INITIAL_MAX_TOKENS =
+  URL_STATE.maxTokens ?? (INITIAL_VIEW === 'compare' ? COMPARE_DEFAULT_TOKENS : DEFAULT_CONFIG.maxTokens);
+
+/** Recorded Azure results exist for every sample note except ED Triage */
+const isRecorded = (preset: PresetKey) => hasRecordingFor(AZURE_RECORDINGS, preset);
+
 const DEFAULT_ANALYZER_SETTINGS: AnalyzerSettings = {
-  provider: hasRecordingFor(AZURE_RECORDINGS, DEFAULT_PRESET) ? 'recorded' : 'local',
+  provider: isRecorded(INITIAL_PRESET) ? 'recorded' : 'local',
   endpoint: '',
   apiKey: '',
   phiPolicy: 'mask',
@@ -36,11 +53,17 @@ const DEFAULT_ANALYZER_SETTINGS: AnalyzerSettings = {
 };
 
 export default function App() {
-  const [activePreset, setActivePreset] = useState<PresetKey>(DEFAULT_PRESET);
-  const [text, setText] = useState(PRESETS[DEFAULT_PRESET].note);
-  const [config, setConfig] = useState<ChunkerConfig>(DEFAULT_CONFIG);
-  const [view, setView] = useState<DemoView>('chunks');
+  const [activePreset, setActivePreset] = useState<PresetKey>(INITIAL_PRESET);
+  const [text, setText] = useState(PRESETS[INITIAL_PRESET].note);
+  const [config, setConfig] = useState<ChunkerConfig>({ ...DEFAULT_CONFIG, maxTokens: INITIAL_MAX_TOKENS });
+  const [view, setView] = useState<DemoView>(INITIAL_VIEW);
   const [analyzerSettings, setAnalyzerSettings] = useState<AnalyzerSettings>(DEFAULT_ANALYZER_SETTINGS);
+  // True while the Analyzer runs locally only because the sample has no recording
+  const [autoLocal, setAutoLocal] = useState(
+    AZURE_RECORDINGS.length > 0 && !isRecorded(INITIAL_PRESET),
+  );
+  // Once the visitor (or the URL) picks a size, the Compare view keeps it
+  const tokensChosen = useRef(URL_STATE.maxTokens !== undefined || INITIAL_VIEW === 'compare');
   const [focusRequest, setFocusRequest] = useState<EntityFocusRequest | null>(null);
   const compareMode = view === 'compare';
   const analyzerMode = view === 'analyzer';
@@ -54,9 +77,46 @@ export default function App() {
 
   const analyzer = useAnalyzer(text, analyzerSettings, analyzerMode);
 
-  const handlePresetChange = useCallback((key: PresetKey) => {
-    setActivePreset(key);
-    setText(PRESETS[key].note);
+  const handlePresetChange = useCallback(
+    (key: PresetKey) => {
+      setActivePreset(key);
+      setText(PRESETS[key].note);
+      // Run locally for a sample with no recording instead of showing a failed
+      // Azure call, and switch back when the visitor picks a recorded sample.
+      if (analyzerSettings.provider === 'recorded' && !isRecorded(key)) {
+        setAutoLocal(true);
+        setAnalyzerSettings({ ...analyzerSettings, provider: 'local' });
+      } else if (analyzerSettings.provider === 'local' && autoLocal && isRecorded(key)) {
+        setAutoLocal(false);
+        setAnalyzerSettings({ ...analyzerSettings, provider: 'recorded' });
+      }
+    },
+    [analyzerSettings, autoLocal],
+  );
+
+  const handleAnalyzerSettingsChange = useCallback(
+    (next: AnalyzerSettings) => {
+      // A provider the visitor picks themselves is never switched automatically
+      if (next.provider !== analyzerSettings.provider) setAutoLocal(false);
+      setAnalyzerSettings(next);
+    },
+    [analyzerSettings.provider],
+  );
+
+  const handleConfigChange = useCallback(
+    (next: ChunkerConfig) => {
+      if (next.maxTokens !== config.maxTokens) tokensChosen.current = true;
+      setConfig(next);
+    },
+    [config.maxTokens],
+  );
+
+  const handleViewChange = useCallback((next: DemoView) => {
+    if (next === 'compare' && !tokensChosen.current) {
+      tokensChosen.current = true;
+      setConfig((c) => ({ ...c, maxTokens: COMPARE_DEFAULT_TOKENS }));
+    }
+    setView(next);
   }, []);
 
   const handleSelectEntity = useCallback((index: number) => {
@@ -64,7 +124,9 @@ export default function App() {
   }, []);
 
   let recordingNotice: RecordingNotice = 'none';
-  if (analyzerSettings.provider === 'recorded') {
+  if (analyzerSettings.provider === 'local' && autoLocal) {
+    recordingNotice = 'auto-local';
+  } else if (analyzerSettings.provider === 'recorded') {
     if (AZURE_RECORDINGS.length === 0) {
       recordingNotice = 'no-recordings';
     } else if (
@@ -100,14 +162,14 @@ export default function App() {
             activePreset={activePreset}
             onPresetChange={handlePresetChange}
             config={config}
-            onConfigChange={setConfig}
+            onConfigChange={handleConfigChange}
             view={view}
-            onViewChange={setView}
+            onViewChange={handleViewChange}
           >
             {analyzerMode && (
               <AnalyzerSettingsPanel
                 settings={analyzerSettings}
-                onChange={setAnalyzerSettings}
+                onChange={handleAnalyzerSettingsChange}
                 canAnalyze={analyzer.canAnalyze}
                 loading={analyzer.loading}
                 onAnalyze={analyzer.analyze}
